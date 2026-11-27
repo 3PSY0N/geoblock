@@ -181,6 +181,30 @@ func TestASNInvalidAPIResponseIgnored(t *testing.T) {
 	}
 }
 
+func TestASNFailureNegativelyCached(t *testing.T) {
+	asnCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/asn/") {
+			asnCalls++
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte("CH\n"))
+	}))
+	t.Cleanup(server.Close)
+
+	handler := newHandler(t, createASNTesterConfig(server, true, exampleASN))
+	for i := range 3 {
+		if code := serveIP(t, handler, asnExampleIP); code != http.StatusForbidden {
+			t.Errorf("request %d with failing ASN API: expected %d, got %d", i, http.StatusForbidden, code)
+		}
+	}
+
+	if asnCalls != 1 {
+		t.Errorf("expected the ASN failure to be cached (1 API call), got %d calls", asnCalls)
+	}
+}
+
 func TestASNBackfillsCachedEntry(t *testing.T) {
 	server := createMockGeoIPServer(t)
 	next := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {})
